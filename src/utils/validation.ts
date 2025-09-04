@@ -56,16 +56,25 @@ export function validatePluginOptions(options: unknown): ValidationResult {
   // 检查 configs 属性
   if (!opts.configs || typeof opts.configs !== 'object') {
     errors.push('configs must be an object')
-  }
-  else {
-    // 验证每个配置
+  } else {
+    // 只验证配置结构，不验证内容（内容在加载时验证）
     for (const [key, config] of Object.entries(opts.configs)) {
-      if (!validatePostCSSConfig(config)) {
-        errors.push(`Config "${key}" is invalid`)
+      if (
+        typeof config !== 'string' &&
+        typeof config !== 'object' &&
+        typeof config !== 'function'
+      ) {
+        errors.push(`Config "${key}" must be a string, object, or function`)
       }
 
       // 检查是否有匹配模式
-      if (!(config as any).pattern && !(config as any).patterns && !key) {
+      if (
+        typeof config === 'object' &&
+        config !== null &&
+        !(config as any).pattern &&
+        !(config as any).patterns &&
+        !key
+      ) {
         warnings.push(`Config "${key}" has no pattern specified, will use key name as pattern`)
       }
     }
@@ -99,7 +108,7 @@ export function validatePluginOptions(options: unknown): ValidationResult {
   return {
     valid: errors.length === 0,
     errors,
-    warnings,
+    warnings
   }
 }
 
@@ -112,7 +121,7 @@ function isValidFilterPattern(pattern: unknown): boolean {
   }
 
   if (Array.isArray(pattern)) {
-    return pattern.every(p => typeof p === 'string' || p instanceof RegExp)
+    return pattern.every((p) => typeof p === 'string' || p instanceof RegExp)
   }
 
   if (pattern instanceof RegExp) {
@@ -140,10 +149,10 @@ export function validateModuleContext(context: unknown): boolean {
   const ctx = context as Record<string, any>
 
   return (
-    typeof ctx.id === 'string'
-    && (ctx.importer === undefined || typeof ctx.importer === 'string')
-    && ['shared', 'page', 'style', 'unknown'].includes(ctx.type)
-    && typeof ctx.timestamp === 'number'
+    typeof ctx.id === 'string' &&
+    (ctx.importer === undefined || typeof ctx.importer === 'string') &&
+    ['shared', 'page', 'style', 'unknown'].includes(ctx.type) &&
+    typeof ctx.timestamp === 'number'
   )
 }
 
@@ -152,8 +161,8 @@ export function validateModuleContext(context: unknown): boolean {
  */
 export function createValidationError(message: string, code: string = 'VALIDATION_ERROR'): Error {
   const error = new Error(message)
-  error.name = 'ValidationError';
-  (error as any).code = code
+  error.name = 'ValidationError'
+  ;(error as any).code = code
   return error
 }
 
@@ -163,8 +172,8 @@ export function createValidationError(message: string, code: string = 'VALIDATIO
 export function createConfigError(message: string, configKey?: string): Error {
   const fullMessage = configKey ? `[${configKey}] ${message}` : message
   const error = new Error(fullMessage)
-  error.name = 'ConfigError';
-  (error as any).code = 'CONFIG_ERROR'
+  error.name = 'ConfigError'
+  ;(error as any).code = 'CONFIG_ERROR'
   return error
 }
 
@@ -173,8 +182,8 @@ export function createConfigError(message: string, configKey?: string): Error {
  */
 export function createProcessingError(message: string, filePath: string): Error {
   const error = new Error(`[${filePath}] ${message}`)
-  error.name = 'ProcessingError';
-  (error as any).code = 'PROCESSING_ERROR';
-  (error as any).filePath = filePath
+  error.name = 'ProcessingError'
+  ;(error as any).code = 'PROCESSING_ERROR'
+  ;(error as any).filePath = filePath
   return error
 }

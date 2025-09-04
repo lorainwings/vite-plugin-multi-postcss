@@ -13,7 +13,9 @@ import { validatePostCSSConfig } from '../utils/validation'
 export class FileConfigLoader implements ConfigLoader {
   private cache = new Map<string, PostCSSConfig>()
 
-  async load(config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)): Promise<PostCSSConfig | null> {
+  async load(
+    config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)
+  ): Promise<PostCSSConfig | null> {
     try {
       // 直接传入对象时
       if (typeof config === 'object' && config !== null) {
@@ -21,29 +23,39 @@ export class FileConfigLoader implements ConfigLoader {
       }
 
       // 仅支持字符串路径
-      if (typeof config !== 'string')
-        return null
+      if (typeof config !== 'string') return null
 
       const configPath = config
       // 检查缓存
-      if (this.cache.has(configPath))
-        return this.cache.get(configPath)!
+      if (this.cache.has(configPath)) return this.cache.get(configPath)!
 
       const fullPath = resolve(configPath)
-      if (!existsSync(fullPath))
+      console.warn(`[multi-postcss] Trying to load config from: ${fullPath}`)
+      if (!existsSync(fullPath)) {
+        console.warn(`[multi-postcss] Config file not found: ${fullPath}`)
         return null
+      }
 
       const content = readFileSync(fullPath, 'utf-8')
       const parsed = this.parseConfig(content, fullPath)
 
-      if (parsed && validatePostCSSConfig(parsed)) {
-        this.cache.set(configPath, parsed)
-        return parsed
+      if (parsed) {
+        console.warn(
+          `[multi-postcss] Loaded config from ${fullPath}:`,
+          JSON.stringify(parsed, null, 2)
+        )
+        if (validatePostCSSConfig(parsed)) {
+          this.cache.set(configPath, parsed)
+          return parsed
+        } else {
+          console.warn(`[multi-postcss] Config validation failed for ${fullPath}`)
+        }
+      } else {
+        console.warn(`[multi-postcss] Failed to parse config from ${fullPath}`)
       }
 
       return null
-    }
-    catch (error) {
+    } catch (error) {
       console.warn('Failed to load config:', error)
       return null
     }
@@ -60,6 +72,7 @@ export class FileConfigLoader implements ConfigLoader {
       switch (ext) {
         case 'js':
         case 'mjs':
+        case 'cjs':
           return this.parseJavaScriptConfig(content, filePath)
         case 'json':
           return this.parseJsonConfig(content)
@@ -68,8 +81,7 @@ export class FileConfigLoader implements ConfigLoader {
         default:
           return this.parseJsonConfig(content)
       }
-    }
-    catch (error) {
+    } catch (error) {
       console.warn(`Failed to parse config from ${filePath}:`, error)
       return null
     }
@@ -90,8 +102,7 @@ export class FileConfigLoader implements ConfigLoader {
       }
 
       return null
-    }
-    catch (error) {
+    } catch (error) {
       console.warn(`Failed to parse JavaScript config from ${filePath}:`, error)
       return null
     }
@@ -101,8 +112,7 @@ export class FileConfigLoader implements ConfigLoader {
     try {
       const config = JSON.parse(content)
       return this.normalizeConfig(config)
-    }
-    catch (error) {
+    } catch (error) {
       console.warn('Failed to parse JSON config:', error)
       return null
     }
@@ -118,8 +128,7 @@ export class FileConfigLoader implements ConfigLoader {
         .replace(/type\s+\w+\s*=[^;]+;/g, '')
 
       return this.parseJavaScriptConfig(jsContent, filePath)
-    }
-    catch (error) {
+    } catch (error) {
       console.warn(`Failed to parse TypeScript config from ${filePath}:`, error)
       return null
     }
@@ -135,7 +144,7 @@ export class FileConfigLoader implements ConfigLoader {
       // 如果配置是数组，假设是插件数组
       return {
         plugins: config,
-        name: 'unnamed',
+        name: 'unnamed'
       }
     }
 
@@ -146,20 +155,21 @@ export class FileConfigLoader implements ConfigLoader {
         pattern: config.pattern,
         patterns: config.patterns,
         enabled: config.enabled !== false,
-        options: config.options,
+        options: config.options
       }
     }
 
     // 如果配置对象本身包含插件属性
-    const pluginKeys = Object.keys(config).filter(key =>
-      typeof config[key] === 'function'
-      || (typeof config[key] === 'object' && config[key] !== null),
+    const pluginKeys = Object.keys(config).filter(
+      (key) =>
+        typeof config[key] === 'function' ||
+        (typeof config[key] === 'object' && config[key] !== null)
     )
 
     if (pluginKeys.length > 0) {
       return {
-        plugins: pluginKeys.map(key => config[key]),
-        name: 'unnamed',
+        plugins: pluginKeys.map((key) => config[key]),
+        name: 'unnamed'
       }
     }
 
@@ -171,7 +181,9 @@ export class FileConfigLoader implements ConfigLoader {
  * 内联配置加载器
  */
 export class InlineConfigLoader implements ConfigLoader {
-  async load(config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)): Promise<PostCSSConfig | null> {
+  async load(
+    config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)
+  ): Promise<PostCSSConfig | null> {
     if (typeof config === 'object' && config !== null && validatePostCSSConfig(config)) {
       return config
     }
@@ -187,15 +199,16 @@ export class InlineConfigLoader implements ConfigLoader {
  * 函数配置加载器
  */
 export class FunctionConfigLoader implements ConfigLoader {
-  async load(config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)): Promise<PostCSSConfig | null> {
+  async load(
+    config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)
+  ): Promise<PostCSSConfig | null> {
     if (typeof config === 'function') {
       try {
         const result = await config()
         if (validatePostCSSConfig(result)) {
           return result
         }
-      }
-      catch (error) {
+      } catch (error) {
         console.warn('Failed to load function config:', error)
       }
     }
@@ -237,9 +250,9 @@ export class AutoConfigLoader implements ConfigLoader {
 
   validate(config: unknown): config is PostCSSConfig {
     return (
-      this.fileLoader.validate(config)
-      || this.inlineLoader.validate(config)
-      || this.functionLoader.validate(config)
+      this.fileLoader.validate(config) ||
+      this.inlineLoader.validate(config) ||
+      this.functionLoader.validate(config)
     )
   }
 }
@@ -271,14 +284,20 @@ export const defaultConfigLoader = new AutoConfigLoader()
 /**
  * 加载配置的辅助函数
  */
-export async function loadConfig(config: any, loader: ConfigLoader = defaultConfigLoader): Promise<PostCSSConfig | null> {
+export async function loadConfig(
+  config: any,
+  loader: ConfigLoader = defaultConfigLoader
+): Promise<PostCSSConfig | null> {
   return loader.load(config)
 }
 
 /**
  * 批量加载配置
  */
-export async function loadConfigs(configs: Record<string, any>, loader: ConfigLoader = defaultConfigLoader): Promise<Record<string, PostCSSConfig>> {
+export async function loadConfigs(
+  configs: Record<string, any>,
+  loader: ConfigLoader = defaultConfigLoader
+): Promise<Record<string, PostCSSConfig>> {
   const results: Record<string, PostCSSConfig> = {}
 
   for (const [key, config] of Object.entries(configs)) {
@@ -294,7 +313,10 @@ export async function loadConfigs(configs: Record<string, any>, loader: ConfigLo
 /**
  * 检测子项目 PostCSS 配置
  */
-export async function detectSubProjectConfigs(rootDir: string = process.cwd(), configPatterns: string[] = ['postcss.config.*', 'postcss.config']): Promise<SubProjectConfig[]> {
+export async function detectSubProjectConfigs(
+  rootDir: string = process.cwd(),
+  configPatterns: string[] = ['postcss.config.*', 'postcss.config']
+): Promise<SubProjectConfig[]> {
   const subProjects: SubProjectConfig[] = []
 
   try {
@@ -317,7 +339,7 @@ export async function detectSubProjectConfigs(rootDir: string = process.cwd(), c
                   name: item,
                   rootDir: itemPath,
                   configPath,
-                  enabled: true,
+                  enabled: true
                 })
                 break
               }
@@ -326,8 +348,7 @@ export async function detectSubProjectConfigs(rootDir: string = process.cwd(), c
         }
       }
     }
-  }
-  catch (error) {
+  } catch (error) {
     console.warn('Failed to detect sub-project configs:', error)
   }
 
@@ -337,7 +358,10 @@ export async function detectSubProjectConfigs(rootDir: string = process.cwd(), c
 /**
  * 加载子项目配置
  */
-export async function loadSubProjectConfigs(subProjects: SubProjectConfig[], loader: ConfigLoader = defaultConfigLoader): Promise<Record<string, PostCSSConfig>> {
+export async function loadSubProjectConfigs(
+  subProjects: SubProjectConfig[],
+  loader: ConfigLoader = defaultConfigLoader
+): Promise<Record<string, PostCSSConfig>> {
   const configs: Record<string, PostCSSConfig> = {}
 
   for (const subProject of subProjects) {
@@ -347,8 +371,7 @@ export async function loadSubProjectConfigs(subProjects: SubProjectConfig[], loa
         if (config) {
           configs[subProject.name] = config
         }
-      }
-      catch (error) {
+      } catch (error) {
         console.warn(`Failed to load config for sub-project ${subProject.name}:`, error)
       }
     }

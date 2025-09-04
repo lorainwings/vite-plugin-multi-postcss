@@ -1,5 +1,6 @@
 import type { PostCSSConfig, ProcessResult } from '../types'
 import type { CacheManager } from '../utils/cache'
+import postcss from 'postcss'
 import postcssScss from 'postcss-scss'
 import { memoize } from '../utils/functional'
 import { generateFileHash, getParserType } from '../utils/path'
@@ -32,11 +33,7 @@ export class PostCSSProcessor {
   /**
    * 处理CSS代码
    */
-  async process(
-    code: string,
-    filePath: string,
-    config: PostCSSConfig
-  ): Promise<ProcessResult> {
+  async process(code: string, filePath: string, config: PostCSSConfig): Promise<ProcessResult> {
     const startTime = Date.now()
 
     // 检查缓存
@@ -88,16 +85,14 @@ export class PostCSSProcessor {
     code: string,
     filePath: string,
     config: PostCSSConfig
-  ): Promise<{ code: string, map?: any }> {
+  ): Promise<{ code: string; map?: any }> {
     try {
       const parser = this.getParser(filePath)
       const options = this.getProcessOptions(filePath, config)
 
       // 使用 PostCSS v8 API（向后兼容）
-      const postcss = await import('postcss')
-      const runner = (postcss as any).default || (postcss as any)
-      if (typeof runner !== 'function')
-        throw new TypeError('Unsupported PostCSS version')
+      const runner = postcss
+      if (typeof runner !== 'function') throw new TypeError('Unsupported PostCSS version')
 
       const result = await runner(config.plugins).process(code, {
         ...options,
@@ -108,8 +103,7 @@ export class PostCSSProcessor {
         code: result.css,
         map: result.map
       }
-    }
-    catch (error) {
+    } catch (error) {
       if (this.verbose) {
         console.error(`[multi-postcss] Processing error for ${filePath}:`, error)
         console.error(`[multi-postcss] Error details:`, (error as Error).message)
@@ -178,7 +172,12 @@ export function createProcessor(options: ProcessorOptions = {}): PostCSSProcesso
 /**
  * 处理代码的辅助函数
  */
-export async function processCode(code: string, filePath: string, config: PostCSSConfig, options: ProcessorOptions = {}): Promise<ProcessResult> {
+export async function processCode(
+  code: string,
+  filePath: string,
+  config: PostCSSConfig,
+  options: ProcessorOptions = {}
+): Promise<ProcessResult> {
   const processor = createProcessor(options)
   return processor.process(code, filePath, config)
 }
@@ -186,13 +185,14 @@ export async function processCode(code: string, filePath: string, config: PostCS
 /**
  * 批量处理代码
  */
-export async function processBatch(files: Array<{ code: string, filePath: string, config: PostCSSConfig }>, options: ProcessorOptions = {}): Promise<ProcessResult[]> {
+export async function processBatch(
+  files: Array<{ code: string; filePath: string; config: PostCSSConfig }>,
+  options: ProcessorOptions = {}
+): Promise<ProcessResult[]> {
   const processor = createProcessor(options)
 
   const results = await Promise.all(
-    files.map(({ code, filePath, config }) =>
-      processor.process(code, filePath, config)
-    )
+    files.map(({ code, filePath, config }) => processor.process(code, filePath, config))
   )
 
   return results
@@ -201,7 +201,11 @@ export async function processBatch(files: Array<{ code: string, filePath: string
 /**
  * 安全处理代码（带错误处理）
  */
-export function safeProcessCode(code: string, filePath: string, config: PostCSSConfig): Promise<ProcessResult> {
+export function safeProcessCode(
+  code: string,
+  filePath: string,
+  config: PostCSSConfig
+): Promise<ProcessResult> {
   return processCode(code, filePath, config).catch(() => ({
     code: '',
     map: undefined,

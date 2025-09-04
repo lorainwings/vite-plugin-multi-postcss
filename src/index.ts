@@ -1,13 +1,4 @@
-/*!
- * Author: HuiHaoHealth FE Team
- * Description: A powerful Vite plugin for multi-page PostCSS configuration with intelligent context detection
- */
-import type {
-  ModuleContext,
-  MultiPostCSSOptions,
-  MultiPostCSSPlugin,
-  PostCSSConfig,
-} from './types'
+import type { ModuleContext, MultiPostCSSOptions, MultiPostCSSPlugin, PostCSSConfig } from './types'
 import { createFilter } from '@rollup/pluginutils'
 import { loadConfigs } from './config/loader'
 import { createFileMatcher } from './core/matcher'
@@ -18,7 +9,7 @@ import {
   isPageComponent,
   isSharedComponent,
   isStyleFile,
-  normalizePath,
+  normalizePath
 } from './utils/path'
 import { createConfigError, validatePluginOptions } from './utils/validation'
 
@@ -32,13 +23,13 @@ const DEFAULT_OPTIONS: Required<Omit<MultiPostCSSOptions, 'configs'>> = {
   cache: true,
   cacheDir: '.vite-plugin-multi-postcss-cache',
   hmr: true,
-  configLoader: undefined as any,
+  configLoader: undefined as any
 }
 
 /**
  * 多页面 PostCSS 插件
  */
-export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPlugin {
+export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPostCSSPlugin {
   // 合并默认选项
   const mergedOptions = { ...DEFAULT_OPTIONS, ...options }
 
@@ -60,7 +51,9 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPl
   let loadedConfigs: Record<string, PostCSSConfig> | null = null
   async function ensureConfigsLoaded() {
     if (!loadedConfigs) {
+      console.warn('[multi-postcss] Loading configs...', mergedOptions.configs)
       loadedConfigs = await loadConfigs(mergedOptions.configs, mergedOptions.configLoader)
+      console.warn('[multi-postcss] Loaded configs:', loadedConfigs)
     }
     return loadedConfigs
   }
@@ -72,7 +65,7 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPl
   const processor = createProcessor({
     cache: mergedOptions.cache,
     cacheManager: cacheManager || undefined,
-    verbose: mergedOptions.verbose,
+    verbose: mergedOptions.verbose
   })
 
   const plugin: any = {
@@ -120,10 +113,9 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPl
 
         return {
           code: result.code,
-          map: result.map,
+          map: result.map
         }
-      }
-      catch (error) {
+      } catch (error) {
         console.error(`[multi-postcss] Error processing ${id}:`, error)
         throw error
       }
@@ -176,7 +168,7 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPl
         const stats = cacheManager.getStats()
         console.warn('[multi-postcss] Cache stats:', stats)
       }
-    },
+    }
   }
 
   // 添加辅助方法
@@ -190,25 +182,21 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPl
       importer,
       type: plugin.getModuleType(id),
       pageId: extractPageId(importer),
-      timestamp: Date.now(),
+      timestamp: Date.now()
     }
 
     moduleContextCache.set(id, context)
   }
 
   plugin.getModuleType = (id: string): ModuleContext['type'] => {
-    if (isSharedComponent(id))
-      return 'shared'
-    if (isPageComponent(id))
-      return 'page'
-    if (isStyleFile(id))
-      return 'style'
+    if (isSharedComponent(id)) return 'shared'
+    if (isPageComponent(id)) return 'page'
+    if (isStyleFile(id)) return 'style'
     return 'unknown'
   }
 
   plugin.clearRelatedCache = (filePath: string): void => {
-    if (!cacheManager)
-      return
+    if (!cacheManager) return
 
     const normalizedPath = normalizePath(filePath)
     const stats = cacheManager.getStats()
@@ -221,7 +209,7 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPl
     })
   }
 
-  return plugin
+  return () => plugin
 }
 
 /**
@@ -232,13 +220,9 @@ export default multiPostcssPlugin
 /**
  * 导出工具函数
  */
-export {
-  createFileMatcher,
-} from './core/matcher'
+export { createFileMatcher } from './core/matcher'
 
-export {
-  createProcessor,
-} from './core/processor'
+export { createProcessor } from './core/processor'
 
 /**
  * 导出类型
@@ -249,15 +233,9 @@ export type {
   MultiPostCSSOptions,
   PostCSSConfig,
   ProcessResult,
-  ValidationResult,
+  ValidationResult
 } from './types'
 
-export {
-  CacheManager,
-  ModuleContextCache,
-} from './utils/cache'
+export { CacheManager, ModuleContextCache } from './utils/cache'
 
-export {
-  validatePluginOptions,
-  validatePostCSSConfig,
-} from './utils/validation'
+export { validatePluginOptions, validatePostCSSConfig } from './utils/validation'

@@ -1,7 +1,13 @@
 import { defineConfig } from 'tsup'
 import pkg from './package.json' assert { type: 'json' }
 
-const external = Object.keys(pkg.peerDependencies || {})
+const external = [
+  ...Object.keys(pkg.peerDependencies || {}),
+  '@rollup/pluginutils',
+  'postcss',
+  'postcss-scss',
+  'postcss-load-config'
+]
 
 export default defineConfig({
   entry: ['src/index.ts'],
@@ -15,9 +21,7 @@ export default defineConfig({
   target: 'node18',
   outDir: 'dist',
   external,
-  banner: {
-    js: `/*!\n  * Author: HuiHaoHealth FE Team\n  * Version: ${pkg.version}\n  * Date: ${new Date().toLocaleString()}\n  * Description: A powerful Vite plugin for multi-page PostCSS configuration with intelligent context detection\n  */`
-  },
+  noExternal: [],
   outExtension(ctx) {
     return { js: ctx.format === 'cjs' ? '.cjs' : '.js' }
   }
