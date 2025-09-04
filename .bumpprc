@@ -1,0 +1,16 @@
+{
+  "files": [
+    "package.json"
+  ],
+  "commit": "chore: release v{{version}}",
+  "tag": "v{{version}}",
+  "push": true,
+  "all": true,
+  "no-verify": false,
+  "recursive": false,
+  "ignore": [
+    "node_modules",
+    "dist",
+    "coverage"
+  ]
+}

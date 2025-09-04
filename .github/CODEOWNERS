@@ -1,0 +1,15 @@
+# Global code owners
+* @yourusername
+
+# Documentation
+/docs/ @yourusername
+*.md @yourusername
+
+# Configuration files
+package.json @yourusername
+tsconfig.json @yourusername
+vite.config.ts @yourusername
+vitest.config.ts @yourusername
+
+# GitHub workflows
+/.github/ @yourusername
