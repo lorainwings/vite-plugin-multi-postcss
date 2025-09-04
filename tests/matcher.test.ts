@@ -8,7 +8,7 @@ describe('file Matcher', () => {
 
   beforeEach(() => {
     configs = {
-      'website': {
+      website: {
         plugins: [],
         name: 'website',
         pattern: 'website',
@@ -20,13 +20,13 @@ describe('file Matcher', () => {
         pattern: 'xh-h5',
         enabled: true
       },
-      'mobile': {
+      mobile: {
         plugins: [],
         name: 'mobile',
         patterns: ['mobile', 'h5'],
         enabled: true
       },
-      'disabled': {
+      disabled: {
         plugins: [],
         name: 'disabled',
         enabled: false
@@ -64,11 +64,20 @@ describe('file Matcher', () => {
 
       expect(result).toBeTruthy()
       expect(result?.config.name).toBe('xh-h5')
-      expect(result?.type).toBe('key')
+      expect(result?.type).toBe('pattern') // 现在子项目匹配优先，所以是 pattern 类型
     })
 
     it('should not match disabled configs', () => {
-      const result = matcher.match('/src/pages/disabled/Home.vue')
+      // Create a matcher with only disabled configs
+      const disabledConfigs = {
+        disabled: {
+          plugins: [],
+          name: 'disabled',
+          enabled: false
+        }
+      }
+      const disabledMatcher = new FileMatcher(disabledConfigs, moduleContext)
+      const result = disabledMatcher.match('/src/pages/disabled/Home.vue')
 
       expect(result).toBeFalsy()
     })
@@ -95,7 +104,7 @@ describe('file Matcher', () => {
 
       expect(result).toBeTruthy()
       expect(result?.config.name).toBe('website')
-      expect(result?.type).toBe('context')
+      expect(result?.type).toBe('pattern') // 现在子项目匹配优先，所以是 pattern 类型
     })
 
     it('should match style files', () => {
@@ -103,7 +112,7 @@ describe('file Matcher', () => {
 
       expect(result).toBeTruthy()
       expect(result?.config.name).toBe('website')
-      expect(result?.type).toBe('context')
+      expect(result?.type).toBe('pattern') // 现在子项目匹配优先，所以是 pattern 类型
     })
 
     it('should fallback to first enabled config', () => {
@@ -171,7 +180,8 @@ describe('file Matcher', () => {
     })
 
     it('should match shared component by URL importer', () => {
-      const urlWithImporter = '/src/components/Button.vue?vue&type=style&importer=/src/pages/website/Home.vue'
+      const urlWithImporter =
+        '/src/components/Button.vue?vue&type=style&importer=/src/pages/website/Home.vue'
       const result = matcher.match(urlWithImporter)
 
       expect(result?.config.name).toBe('website')
@@ -233,7 +243,8 @@ describe('file Matcher', () => {
     })
 
     it('should handle complex URL parameters', () => {
-      const complexUrl = '/src/components/Button.vue?vue&type=style&index=0&scoped=a171d196&lang.scss&importer=/src/pages/website/Home.vue'
+      const complexUrl =
+        '/src/components/Button.vue?vue&type=style&index=0&scoped=a171d196&lang.scss&importer=/src/pages/website/Home.vue'
       const result = matcher.match(complexUrl)
 
       expect(result?.config.name).toBe('website')

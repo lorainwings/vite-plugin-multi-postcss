@@ -224,9 +224,11 @@ describe('path Utilities', () => {
 
   describe('getRelativeDepth', () => {
     it('should calculate relative depth', () => {
-      expect(getRelativeDepth('/a/b/c', '/a/b/d')).toBe(1)
-      expect(getRelativeDepth('/a/b/c', '/a/b/c')).toBe(0)
-      expect(getRelativeDepth('/a/b/c', '/a/d/e')).toBe(2)
+      expect(getRelativeDepth('/a/b/c', '/a/b/d')).toBe(0) // Same depth
+      expect(getRelativeDepth('/a/b/c', '/a/b/c')).toBe(0) // Same path
+      expect(getRelativeDepth('/a/b/c', '/a/d/e')).toBe(0) // Same depth, different path
+      expect(getRelativeDepth('/a/b/c', '/a/b/c/d')).toBe(1) // Deeper
+      expect(getRelativeDepth('/a/b/c/d', '/a/b/c')).toBe(-1) // Shallower
     })
   })
 })

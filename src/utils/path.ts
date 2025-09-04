@@ -123,6 +123,28 @@ export function extractPageId(filePath: string): string | null {
 }
 
 /**
+ * 从路径中提取子项目标识
+ */
+export function extractSubProjectId(
+  filePath: string,
+  subProjectRootDirs: string[] = []
+): string | null {
+  const normalizedPath = normalizePath(filePath)
+
+  // 检查子项目根目录结构
+  for (const rootDir of subProjectRootDirs) {
+    const pattern = new RegExp(`/${rootDir}/([^/]+)/`)
+    const match = normalizedPath.match(pattern)
+    if (match) {
+      return match[1] || null
+    }
+  }
+
+  // 回退到页面标识提取
+  return extractPageId(filePath)
+}
+
+/**
  * 检查是否为共享组件
  */
 export function isSharedComponent(filePath: string): boolean {
@@ -133,10 +155,10 @@ export function isSharedComponent(filePath: string): boolean {
     '/src/utils/',
     '/src/directives/',
     '/src/composables/',
-    '/src/plugins/',
+    '/src/plugins/'
   ]
 
-  return sharedDirs.some(dir => normalizedPath.includes(dir))
+  return sharedDirs.some((dir) => normalizedPath.includes(dir))
 }
 
 /**
@@ -164,8 +186,7 @@ export function extractImporterFromUrl(filePath: string): string | null {
   try {
     const urlParams = new URLSearchParams(filePath.split('?')[1])
     return urlParams.get('importer') || null
-  }
-  catch {
+  } catch {
     return null
   }
 }
@@ -177,7 +198,7 @@ export function generateFileHash(content: string): string {
   let hash = 0
   for (let i = 0; i < content.length; i++) {
     const char = content.charCodeAt(i)
-    hash = ((hash << 5) - hash) + char
+    hash = (hash << 5) - hash + char
     hash = hash & hash // Convert to 32-bit integer
   }
   return Math.abs(hash).toString(36)
@@ -202,8 +223,7 @@ export function toRelativePath(filePath: string, basePath: string = ''): string 
     // 移除开头的斜杠，然后与基础路径连接
     const relativePart = filePath.startsWith('/') ? filePath.slice(1) : filePath
     return basePath ? `${basePath}/${relativePart}` : relativePart
-  }
-  catch {
+  } catch {
     return filePath
   }
 }
@@ -215,10 +235,8 @@ export function comparePaths(path1: string, path2: string): number {
   const normalized1 = normalizePath(path1)
   const normalized2 = normalizePath(path2)
 
-  if (normalized1 < normalized2)
-    return -1
-  if (normalized1 > normalized2)
-    return 1
+  if (normalized1 < normalized2) return -1
+  if (normalized1 > normalized2) return 1
   return 0
 }
 
@@ -236,16 +254,16 @@ export function getRelativeDepth(fromPath: string, toPath: string): number {
   const fromDir = normalizePath(getDirname(fromPath))
   const toDir = normalizePath(getDirname(toPath))
 
-  if (fromDir === toDir)
-    return 0
+  if (fromDir === toDir) return 0
 
   const fromParts = fromDir.split('/').filter(Boolean)
   const toParts = toDir.split('/').filter(Boolean)
 
   let i = 0
-  while (i < fromParts.length && i < toParts.length && fromParts[i] === toParts[i])
-    i++
+  while (i < fromParts.length && i < toParts.length && fromParts[i] === toParts[i]) i++
 
-  // 需要向上返回的层数
-  return fromParts.length - i
+  // 计算从 fromPath 到 toPath 的相对深度
+  // 如果 toPath 在 fromPath 的更深层级，返回正数
+  // 如果 toPath 在 fromPath 的更浅层级，返回负数
+  return toParts.length - fromParts.length
 }

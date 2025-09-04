@@ -53,10 +53,10 @@ export function validatePluginOptions(options: unknown): ValidationResult {
 
   const opts = options as Record<string, any>
 
-  // 检查 configs 属性
-  if (!opts.configs || typeof opts.configs !== 'object') {
+  // 检查 configs 属性（现在是可选的）
+  if (opts.configs !== undefined && (typeof opts.configs !== 'object' || opts.configs === null)) {
     errors.push('configs must be an object')
-  } else {
+  } else if (opts.configs) {
     // 只验证配置结构，不验证内容（内容在加载时验证）
     for (const [key, config] of Object.entries(opts.configs)) {
       if (
@@ -72,8 +72,7 @@ export function validatePluginOptions(options: unknown): ValidationResult {
         typeof config === 'object' &&
         config !== null &&
         !(config as any).pattern &&
-        !(config as any).patterns &&
-        !key
+        !(config as any).patterns
       ) {
         warnings.push(`Config "${key}" has no pattern specified, will use key name as pattern`)
       }

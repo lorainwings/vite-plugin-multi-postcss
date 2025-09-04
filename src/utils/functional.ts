@@ -6,29 +6,27 @@
  * 管道函数 - 将多个函数组合成一个管道
  */
 export function pipe<T>(...fns: Array<(arg: T) => T>) {
-  return (value: T): T =>
-    fns.reduce((acc, fn) => fn(acc), value)
+  return (value: T): T => fns.reduce((acc, fn) => fn(acc), value)
 }
 
 /**
  * 组合函数 - 从右到左组合函数
  */
 export function compose<T>(...fns: Array<(arg: T) => T>) {
-  return (value: T): T =>
-    fns.reduceRight((acc, fn) => fn(acc), value)
+  return (value: T): T => fns.reduceRight((acc, fn) => fn(acc), value)
 }
 
 /**
  * 柯里化函数
  */
-export function curry<T extends any[], R>(fn: (...args: T) => R): ((...args: T) => R) {
+export function curry<T extends any[], R>(fn: (...args: T) => R) {
   const arity = fn.length
 
-  return function curried(this: any, ...args: T): any {
+  return function curried(this: any, ...args: any[]): any {
     if (args.length >= arity) {
-      return fn.apply(this, args)
+      return fn.apply(this, args as T)
     }
-    return (...nextArgs: any[]) => curried.apply(this, [...args, ...nextArgs] as T)
+    return (...nextArgs: any[]) => curried.apply(this, [...args, ...nextArgs])
   }
 }
 
@@ -45,7 +43,10 @@ export function partial<T extends any[], R>(fn: (...args: T) => R, ...partialArg
 /**
  * 记忆化函数
  */
-export function memoize<T extends any[], R>(fn: (...args: T) => R, keyGenerator?: (...args: T) => string): ((...args: T) => R) {
+export function memoize<T extends any[], R>(
+  fn: (...args: T) => R,
+  keyGenerator?: (...args: T) => string
+): (...args: T) => R {
   const cache = new Map<string, R>()
 
   return (...args: T): R => {
@@ -64,7 +65,10 @@ export function memoize<T extends any[], R>(fn: (...args: T) => R, keyGenerator?
 /**
  * 防抖函数
  */
-export function debounce<T extends any[]>(fn: (...args: T) => void, delay: number): ((...args: T) => void) {
+export function debounce<T extends any[]>(
+  fn: (...args: T) => void,
+  delay: number
+): (...args: T) => void {
   let timeoutId: ReturnType<typeof setTimeout>
 
   return (...args: T): void => {
@@ -76,7 +80,10 @@ export function debounce<T extends any[]>(fn: (...args: T) => void, delay: numbe
 /**
  * 节流函数
  */
-export function throttle<T extends any[]>(fn: (...args: T) => void, delay: number): ((...args: T) => void) {
+export function throttle<T extends any[]>(
+  fn: (...args: T) => void,
+  delay: number
+): (...args: T) => void {
   let lastCall = 0
 
   return (...args: T): void => {
@@ -92,14 +99,14 @@ export function throttle<T extends any[]>(fn: (...args: T) => void, delay: numbe
  * 条件函数
  */
 export function when<T>(condition: (value: T) => boolean, fn: (value: T) => T) {
-  return (value: T): T => condition(value) ? fn(value) : value
+  return (value: T): T => (condition(value) ? fn(value) : value)
 }
 
 /**
  * 除非条件函数
  */
 export function unless<T>(condition: (value: T) => boolean, fn: (value: T) => T) {
-  return (value: T): T => !condition(value) ? fn(value) : value
+  return (value: T): T => (!condition(value) ? fn(value) : value)
 }
 
 /**
@@ -109,8 +116,7 @@ export function safe<T, R>(fn: (value: T) => R, fallback: R) {
   return (value: T): R => {
     try {
       return fn(value)
-    }
-    catch {
+    } catch {
       return fallback
     }
   }
@@ -136,29 +142,25 @@ export const array = {
   flatten: <T>(arr: T[][]): T[] => arr.flat(),
 
   /** 分组 */
-  groupBy: <T, K extends string | number>(
-    arr: T[],
-    keyFn: (item: T) => K,
-  ): Record<K, T[]> => {
-    return arr.reduce((groups, item) => {
-      const key = keyFn(item)
-      groups[key] = groups[key] || []
-      groups[key].push(item)
-      return groups
-    }, {} as Record<K, T[]>)
+  groupBy: <T, K extends string | number>(arr: T[], keyFn: (item: T) => K): Record<K, T[]> => {
+    return arr.reduce(
+      (groups, item) => {
+        const key = keyFn(item)
+        groups[key] = groups[key] || []
+        groups[key].push(item)
+        return groups
+      },
+      {} as Record<K, T[]>
+    )
   },
 
   /** 分区 */
-  partition: <T>(
-    arr: T[],
-    predicate: (item: T) => boolean,
-  ): [T[], T[]] => {
+  partition: <T>(arr: T[], predicate: (item: T) => boolean): [T[], T[]] => {
     return arr.reduce(
-      ([pass, fail], item) =>
-        predicate(item) ? [[...pass, item], fail] : [pass, [...fail, item]],
-      [[], []] as [T[], T[]],
+      ([pass, fail], item) => (predicate(item) ? [[...pass, item], fail] : [pass, [...fail, item]]),
+      [[], []] as [T[], T[]]
     )
-  },
+  }
 }
 
 /**
@@ -175,16 +177,15 @@ export const object = {
         const targetValue = result[key]
 
         if (
-          typeof sourceValue === 'object'
-          && sourceValue !== null
-          && !Array.isArray(sourceValue)
-          && typeof targetValue === 'object'
-          && targetValue !== null
-          && !Array.isArray(targetValue)
+          typeof sourceValue === 'object' &&
+          sourceValue !== null &&
+          !Array.isArray(sourceValue) &&
+          typeof targetValue === 'object' &&
+          targetValue !== null &&
+          !Array.isArray(targetValue)
         ) {
           result[key] = object.deepMerge(targetValue, sourceValue)
-        }
-        else {
+        } else {
           result[key] = sourceValue as T[Extract<keyof T, string>]
         }
       }
@@ -194,27 +195,24 @@ export const object = {
   },
 
   /** 选择属性 */
-  pick: <T extends Record<string, any>, K extends keyof T>(
-    obj: T,
-    keys: K[],
-  ): Pick<T, K> => {
-    return keys.reduce((result, key) => {
-      if (key in obj) {
-        result[key] = obj[key]
-      }
-      return result
-    }, {} as Pick<T, K>)
+  pick: <T extends Record<string, any>, K extends keyof T>(obj: T, keys: K[]): Pick<T, K> => {
+    return keys.reduce(
+      (result, key) => {
+        if (key in obj) {
+          result[key] = obj[key]
+        }
+        return result
+      },
+      {} as Pick<T, K>
+    )
   },
 
   /** 排除属性 */
-  omit: <T extends Record<string, any>, K extends keyof T>(
-    obj: T,
-    keys: K[],
-  ): Omit<T, K> => {
+  omit: <T extends Record<string, any>, K extends keyof T>(obj: T, keys: K[]): Omit<T, K> => {
     const result = { ...obj }
-    keys.forEach(key => delete result[key])
+    keys.forEach((key) => delete result[key])
     return result
-  },
+  }
 }
 
 /**
@@ -234,5 +232,5 @@ export const string = {
   /** 首字母大写 */
   capitalize: (str: string): string => {
     return str.charAt(0).toUpperCase() + str.slice(1)
-  },
+  }
 }

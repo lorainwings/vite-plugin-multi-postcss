@@ -78,20 +78,18 @@ describe('validation Utilities', () => {
       expect(result.errors).toContain('Options must be an object')
     })
 
-    it('should reject options without configs', () => {
+    it('should accept options without configs', () => {
       const result = validatePluginOptions({})
-      expect(result.valid).toBe(false)
-      expect(result.errors).toContain('configs must be an object')
+      expect(result.valid).toBe(true) // configs 现在是可选的
     })
 
-    it('should reject options with invalid configs', () => {
+    it('should accept options with configs (content validation happens during loading)', () => {
       const result = validatePluginOptions({
         configs: {
           invalid: { plugins: 'invalid' }
         }
       })
-      expect(result.valid).toBe(false)
-      expect(result.errors).toContain('Config "invalid" is invalid')
+      expect(result.valid).toBe(true) // 结构验证通过，内容验证在加载时进行
     })
 
     it('should reject options with invalid filter patterns', () => {
@@ -118,7 +116,9 @@ describe('validation Utilities', () => {
           test: { plugins: [] }
         }
       })
-      expect(result.warnings).toContain('Config "test" has no pattern specified, will use key name as pattern')
+      expect(result.warnings).toContain(
+        'Config "test" has no pattern specified, will use key name as pattern'
+      )
     })
   })
 
@@ -164,7 +164,9 @@ describe('validation Utilities', () => {
       expect(validateModuleContext({})).toBe(false)
       expect(validateModuleContext({ id: 123 })).toBe(false)
       expect(validateModuleContext({ id: 'test', type: 'invalid' })).toBe(false)
-      expect(validateModuleContext({ id: 'test', type: 'shared', timestamp: 'invalid' })).toBe(false)
+      expect(validateModuleContext({ id: 'test', type: 'shared', timestamp: 'invalid' })).toBe(
+        false
+      )
     })
   })
 

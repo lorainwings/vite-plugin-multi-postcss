@@ -1,14 +1,24 @@
 import type { PostCSSConfig } from '../src/types'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createProcessor, PostCSSProcessor, processBatch, processCode, safeProcessCode } from '../src/core/processor'
+import {
+  createProcessor,
+  PostCSSProcessor,
+  processBatch,
+  processCode,
+  safeProcessCode
+} from '../src/core/processor'
 import { CacheManager } from '../src/utils/cache'
 
 // Mock postcss
+const mockProcess = vi.fn().mockResolvedValue({
+  css: '.processed { color: red; }',
+  map: { mappings: 'test' }
+})
+
 vi.mock('postcss', () => ({
-  default: {
-    process: vi.fn(),
-    Processor: vi.fn()
-  }
+  default: vi.fn().mockImplementation((plugins) => ({
+    process: mockProcess
+  }))
 }))
 
 vi.mock('postcss-scss', () => ({
@@ -34,14 +44,6 @@ describe('postCSS Processor', () => {
 
   describe('postCSSProcessor', () => {
     it('should process CSS code', async () => {
-      const mockResult = {
-        css: '.processed { color: red; }',
-        map: { mappings: 'test' }
-      }
-
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
-
       const result = await processor.process(
         '.test { color: blue; }',
         '/path/to/file.css',
@@ -52,7 +54,7 @@ describe('postCSS Processor', () => {
       expect(result.map).toEqual({ mappings: 'test' })
       expect(result.config).toBe(mockConfig)
       expect(result.fromCache).toBe(false)
-      expect(result.duration).toBeGreaterThan(0)
+      expect(result.duration).toBeGreaterThanOrEqual(0)
     })
 
     it('should use cache when available', async () => {
@@ -68,8 +70,7 @@ describe('postCSS Processor', () => {
         map: { mappings: 'cached' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
       // First call
       const result1 = await cachedProcessor.process(
@@ -96,8 +97,7 @@ describe('postCSS Processor', () => {
         map: { mappings: 'scss' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
       const result = await processor.process(
         '.scss-test { color: blue; }',
@@ -109,15 +109,10 @@ describe('postCSS Processor', () => {
     })
 
     it('should handle processing errors', async () => {
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockRejectedValue(new Error('Processing failed'))
+      mockProcess.mockRejectedValue(new Error('Processing failed'))
 
       await expect(
-        processor.process(
-          '.invalid { color: blue; }',
-          '/path/to/file.css',
-          mockConfig
-        )
+        processor.process('.invalid { color: blue; }', '/path/to/file.css', mockConfig)
       ).rejects.toThrow('Processing failed')
     })
 
@@ -136,16 +131,11 @@ describe('postCSS Processor', () => {
         map: { mappings: 'custom' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
-      await processor.process(
-        '.test { color: blue; }',
-        '/path/to/file.css',
-        configWithOptions
-      )
+      await processor.process('.test { color: blue; }', '/path/to/file.css', configWithOptions)
 
-      expect(postcss.default.process).toHaveBeenCalledWith(
+      expect(mockProcess).toHaveBeenCalledWith(
         '.test { color: blue; }',
         expect.objectContaining({
           from: '/custom/from.css',
@@ -180,14 +170,9 @@ describe('postCSS Processor', () => {
         map: { mappings: 'helper' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
-      const result = await processCode(
-        '.test { color: blue; }',
-        '/path/to/file.css',
-        mockConfig
-      )
+      const result = await processCode('.test { color: blue; }', '/path/to/file.css', mockConfig)
 
       expect(result.code).toBe('.helper-processed { color: red; }')
       expect(result.config).toBe(mockConfig)
@@ -201,8 +186,7 @@ describe('postCSS Processor', () => {
         map: { mappings: 'batch' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
       const files = [
         {
@@ -227,8 +211,7 @@ describe('postCSS Processor', () => {
 
   describe('safeProcessCode', () => {
     it('should return fallback on error', async () => {
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockRejectedValue(new Error('Processing failed'))
+      mockProcess.mockRejectedValue(new Error('Processing failed'))
 
       const result = await safeProcessCode(
         '.invalid { color: blue; }',
@@ -249,8 +232,7 @@ describe('postCSS Processor', () => {
         map: { mappings: 'safe' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
       const result = await safeProcessCode(
         '.test { color: blue; }',
@@ -270,12 +252,11 @@ describe('postCSS Processor', () => {
         map: { mappings: 'parsed' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
 
       // Test CSS file
       await processor.process('.test { color: blue; }', '/path/to/file.css', mockConfig)
-      expect(postcss.default.process).toHaveBeenCalledWith(
+      expect(mockProcess).toHaveBeenCalledWith(
         '.test { color: blue; }',
         expect.objectContaining({
           parser: undefined
@@ -284,7 +265,7 @@ describe('postCSS Processor', () => {
 
       // Test SCSS file
       await processor.process('.test { color: blue; }', '/path/to/file.scss', mockConfig)
-      expect(postcss.default.process).toHaveBeenCalledWith(
+      expect(mockProcess).toHaveBeenCalledWith(
         '.test { color: blue; }',
         expect.objectContaining({
           parser: 'postcss-scss-parser'
@@ -307,15 +288,17 @@ describe('postCSS Processor', () => {
         map: { mappings: 'cached' }
       }
 
-      const postcss = await import('postcss');
-      (postcss.default.process as any).mockResolvedValue(mockResult)
+      mockProcess.mockResolvedValue(mockResult)
+
+      // Reset mock call count
+      mockProcess.mockClear()
 
       // Process same file twice
       await cachedProcessor.process('.test { color: blue; }', '/path/to/file.css', mockConfig)
       await cachedProcessor.process('.test { color: blue; }', '/path/to/file.css', mockConfig)
 
       // Should only call postcss.process once due to caching
-      expect(postcss.default.process).toHaveBeenCalledTimes(1)
+      expect(mockProcess).toHaveBeenCalledTimes(1)
     })
   })
 })

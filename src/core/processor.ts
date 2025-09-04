@@ -90,11 +90,8 @@ export class PostCSSProcessor {
       const parser = this.getParser(filePath)
       const options = this.getProcessOptions(filePath, config)
 
-      // 使用 PostCSS v8 API（向后兼容）
-      const runner = postcss
-      if (typeof runner !== 'function') throw new TypeError('Unsupported PostCSS version')
-
-      const result = await runner(config.plugins).process(code, {
+      // 使用 PostCSS v8 API
+      const result = await postcss(config.plugins).process(code, {
         ...options,
         parser
       })

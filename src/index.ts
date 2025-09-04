@@ -1,6 +1,12 @@
 import type { ModuleContext, MultiPostCSSOptions, MultiPostCSSPlugin, PostCSSConfig } from './types'
+import process from 'node:process'
 import { createFilter } from '@rollup/pluginutils'
-import { loadConfigs } from './config/loader'
+import {
+  defaultConfigLoader,
+  detectSubProjectConfigs,
+  loadConfigs,
+  loadSubProjectConfigs
+} from './config/loader'
 import { createFileMatcher } from './core/matcher'
 import { createProcessor } from './core/processor'
 import { CacheManager, ModuleContextCache } from './utils/cache'
@@ -23,13 +29,21 @@ const DEFAULT_OPTIONS: Required<Omit<MultiPostCSSOptions, 'configs'>> = {
   cache: true,
   cacheDir: '.vite-plugin-multi-postcss-cache',
   hmr: true,
-  configLoader: undefined as any
+  configLoader: defaultConfigLoader,
+  autoDetectSubProjects: true,
+  subProjectConfigPatterns: [
+    'postcss.config.js',
+    'postcss.config.mjs',
+    'postcss.config.cjs',
+    'postcss.config.ts'
+  ],
+  subProjectRootDirs: ['src/pages', 'src/apps', 'packages', 'apps', 'projects']
 }
 
 /**
  * 多页面 PostCSS 插件
  */
-export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPostCSSPlugin {
+export function multiPostcssPlugin(options: MultiPostCSSOptions): MultiPostCSSPlugin {
   // 合并默认选项
   const mergedOptions = { ...DEFAULT_OPTIONS, ...options }
 
@@ -51,9 +65,54 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPos
   let loadedConfigs: Record<string, PostCSSConfig> | null = null
   async function ensureConfigsLoaded() {
     if (!loadedConfigs) {
-      console.warn('[multi-postcss] Loading configs...', mergedOptions.configs)
-      loadedConfigs = await loadConfigs(mergedOptions.configs, mergedOptions.configLoader)
-      console.warn('[multi-postcss] Loaded configs:', loadedConfigs)
+      if (mergedOptions.verbose) {
+        console.warn('[multi-postcss] Loading configs...', mergedOptions.configs)
+      }
+
+      // 首先加载手动配置的 configs
+      const manualConfigs = mergedOptions.configs || {}
+      loadedConfigs = await loadConfigs(manualConfigs, mergedOptions.configLoader)
+
+      // 如果启用了自动检测子项目配置
+      if (mergedOptions.autoDetectSubProjects) {
+        if (mergedOptions.verbose) {
+          console.warn('[multi-postcss] Auto-detecting sub-project configs...')
+        }
+
+        try {
+          // 检测子项目配置
+          const subProjects = await detectSubProjectConfigs(
+            process.cwd(),
+            mergedOptions.subProjectConfigPatterns
+          )
+
+          if (mergedOptions.verbose && subProjects.length > 0) {
+            console.warn(
+              '[multi-postcss] Found sub-projects:',
+              subProjects.map((p) => p.name)
+            )
+          }
+
+          // 加载子项目配置
+          const subProjectConfigs = await loadSubProjectConfigs(
+            subProjects,
+            mergedOptions.configLoader
+          )
+
+          // 合并配置，子项目配置优先级更高
+          loadedConfigs = { ...loadedConfigs, ...subProjectConfigs }
+
+          if (mergedOptions.verbose) {
+            console.warn('[multi-postcss] Final loaded configs:', Object.keys(loadedConfigs))
+          }
+        } catch (error) {
+          console.warn('[multi-postcss] Failed to auto-detect sub-project configs:', error)
+        }
+      }
+
+      if (mergedOptions.verbose) {
+        console.warn('[multi-postcss] Loaded configs:', loadedConfigs)
+      }
     }
     return loadedConfigs
   }
@@ -68,17 +127,48 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPos
     verbose: mergedOptions.verbose
   })
 
-  const plugin: any = {
+  // 辅助函数
+  const getModuleType = (id: string): ModuleContext['type'] => {
+    if (isSharedComponent(id)) return 'shared'
+    if (isPageComponent(id)) return 'page'
+    if (isStyleFile(id)) return 'style'
+    return 'unknown'
+  }
+
+  const updateModuleContext = (id: string, importer: string): void => {
+    const context: ModuleContext = {
+      id,
+      importer,
+      type: getModuleType(id),
+      pageId: extractPageId(importer),
+      timestamp: Date.now()
+    }
+
+    moduleContextCache.set(id, context)
+  }
+
+  const clearRelatedCache = (filePath: string): void => {
+    if (!cacheManager) return
+
+    const normalizedPath = normalizePath(filePath)
+    const stats = cacheManager.getStats()
+
+    // 清除相关文件的缓存
+    stats.keys.forEach((key) => {
+      if (key.includes(normalizedPath)) {
+        cacheManager.delete(key)
+      }
+    })
+  }
+
+  const plugin = {
     name: 'vite-plugin-multi-postcss',
-    enforce: 'pre',
-    options: mergedOptions,
-    moduleContext: moduleContextCache.getAll(),
-    cache: new Map(),
+    enforce: 'pre' as const,
 
     // 模块解析钩子
     resolveId(id: string, importer?: string) {
-      if (importer && plugin.isSharedModule(id)) {
-        plugin.updateModuleContext(id, importer)
+      if (importer && isSharedComponent(id)) {
+        updateModuleContext(id, importer)
       }
       return null
     },
@@ -95,7 +185,11 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPos
 
       try {
         const configs = await ensureConfigsLoaded()
-        const matcher = createFileMatcher(configs, moduleContextCache.getAll())
+        const matcher = createFileMatcher(
+          configs,
+          moduleContextCache.getAll(),
+          mergedOptions.subProjectRootDirs
+        )
         const match = matcher.match(id)
 
         if (!match) {
@@ -142,11 +236,11 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPos
       if (isStyleFile(file)) {
         // 清除相关缓存
         if (cacheManager) {
-          plugin.clearRelatedCache(file)
+          clearRelatedCache(file)
         }
 
         // 更新模块上下文
-        plugin.updateModuleContext(file, file)
+        updateModuleContext(file, file)
 
         return modules
       }
@@ -171,45 +265,7 @@ export function multiPostcssPlugin(options: MultiPostCSSOptions): () => MultiPos
     }
   }
 
-  // 添加辅助方法
-  plugin.isSharedModule = (id: string): boolean => {
-    return isSharedComponent(id)
-  }
-
-  plugin.updateModuleContext = (id: string, importer: string): void => {
-    const context: ModuleContext = {
-      id,
-      importer,
-      type: plugin.getModuleType(id),
-      pageId: extractPageId(importer),
-      timestamp: Date.now()
-    }
-
-    moduleContextCache.set(id, context)
-  }
-
-  plugin.getModuleType = (id: string): ModuleContext['type'] => {
-    if (isSharedComponent(id)) return 'shared'
-    if (isPageComponent(id)) return 'page'
-    if (isStyleFile(id)) return 'style'
-    return 'unknown'
-  }
-
-  plugin.clearRelatedCache = (filePath: string): void => {
-    if (!cacheManager) return
-
-    const normalizedPath = normalizePath(filePath)
-    const stats = cacheManager.getStats()
-
-    // 清除相关文件的缓存
-    stats.keys.forEach((key) => {
-      if (key.includes(normalizedPath)) {
-        cacheManager.delete(key)
-      }
-    })
-  }
-
-  return () => plugin
+  return plugin
 }
 
 /**

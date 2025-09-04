@@ -2,11 +2,12 @@ import type { MatchResult, ModuleContext, PostCSSConfig } from '../types'
 import {
   extractImporterFromUrl,
   extractPageId,
+  extractSubProjectId,
   isPageComponent,
   isSharedComponent,
   isStyleFileByPath,
   normalizePath,
-  pathMatches,
+  pathMatches
 } from '../utils/path'
 
 /**
@@ -24,10 +25,16 @@ type MatchType = 'pattern' | 'key' | 'context' | 'fallback'
 export class FileMatcher {
   private configs: Record<string, PostCSSConfig>
   private moduleContext: Map<string, ModuleContext>
+  private subProjectRootDirs: string[]
 
-  constructor(configs: Record<string, PostCSSConfig>, moduleContext: Map<string, ModuleContext>) {
+  constructor(
+    configs: Record<string, PostCSSConfig>,
+    moduleContext: Map<string, ModuleContext>,
+    subProjectRootDirs: string[] = []
+  ) {
     this.configs = configs
     this.moduleContext = moduleContext
+    this.subProjectRootDirs = subProjectRootDirs
   }
 
   /**
@@ -36,23 +43,43 @@ export class FileMatcher {
   match(filePath: string): MatchResult | null {
     const normalizedPath = normalizePath(filePath)
 
-    // 优先键名匹配
-    let result = this.tryKeyMatch(normalizedPath)
-    if (result)
-      return result
+    // 优先子项目匹配
+    let result = this.trySubProjectMatch(normalizedPath)
+    if (result) return result
 
     // 其次模式匹配
     result = this.tryPatternMatch(normalizedPath)
-    if (result)
-      return result
+    if (result) return result
+
+    // 再次键名匹配
+    result = this.tryKeyMatch(normalizedPath)
+    if (result) return result
 
     // 尝试上下文匹配
     result = this.tryContextMatch(normalizedPath)
-    if (result)
-      return result
+    if (result) return result
 
     // 尝试回退匹配
     return this.tryFallbackMatch(normalizedPath)
+  }
+
+  /**
+   * 尝试子项目匹配
+   */
+  private trySubProjectMatch = (filePath: string): MatchResult | null => {
+    // 从文件路径中提取子项目标识
+    const subProjectId = extractSubProjectId(filePath, this.subProjectRootDirs)
+    if (!subProjectId) {
+      return null
+    }
+
+    // 查找对应的配置
+    const config = this.configs[subProjectId]
+    if (config && config.enabled) {
+      return this.createMatchResult(config, subProjectId, subProjectId, 'pattern')
+    }
+
+    return null
   }
 
   /**
@@ -60,8 +87,7 @@ export class FileMatcher {
    */
   private tryPatternMatch = (filePath: string): MatchResult | null => {
     for (const [key, config] of Object.entries(this.configs)) {
-      if (!config.enabled)
-        continue
+      if (!config.enabled) continue
 
       // 检查单个模式
       if (config.pattern && pathMatches(filePath, config.pattern)) {
@@ -86,8 +112,7 @@ export class FileMatcher {
    */
   private tryKeyMatch = (filePath: string): MatchResult | null => {
     for (const [key, config] of Object.entries(this.configs)) {
-      if (!config.enabled)
-        continue
+      if (!config.enabled) continue
 
       if (filePath.includes(key)) {
         return this.createMatchResult(config, key, key, 'key')
@@ -123,7 +148,7 @@ export class FileMatcher {
    * 尝试回退匹配
    */
   private tryFallbackMatch = (filePath: string): MatchResult | null => {
-    const configs = Object.values(this.configs).filter(config => config.enabled)
+    const configs = Object.values(this.configs).filter((config) => config.enabled)
 
     if (configs.length === 0) {
       return null
@@ -135,9 +160,8 @@ export class FileMatcher {
       return null
     }
 
-    const fallbackKey = Object.keys(this.configs).find(key =>
-      this.configs[key] === fallbackConfig,
-    ) || 'fallback'
+    const fallbackKey =
+      Object.keys(this.configs).find((key) => this.configs[key] === fallbackConfig) || 'fallback'
 
     return this.createMatchResult(fallbackConfig, fallbackKey, 'fallback', 'fallback')
   }
@@ -244,7 +268,7 @@ export class FileMatcher {
    */
   private hasMobileFeatures(filePath: string): boolean {
     const mobileKeywords = ['mobile', 'h5', 'xh', 'touch', 'responsive']
-    return mobileKeywords.some(keyword => filePath.includes(keyword))
+    return mobileKeywords.some((keyword) => filePath.includes(keyword))
   }
 
   /**
@@ -252,7 +276,7 @@ export class FileMatcher {
    */
   private hasDesktopFeatures(filePath: string): boolean {
     const desktopKeywords = ['desktop', 'web', 'pc', 'website']
-    return desktopKeywords.some(keyword => filePath.includes(keyword))
+    return desktopKeywords.some((keyword) => filePath.includes(keyword))
   }
 
   /**
@@ -291,11 +315,11 @@ export class FileMatcher {
   private getPageAliases(pageId: string): string[] {
     const aliasMap: Record<string, string[]> = {
       'xh-h5': ['mobile', 'h5'],
-      'website': ['desktop', 'web'],
-      'mobile': ['xh-h5', 'h5'],
-      'desktop': ['website', 'web'],
-      'h5': ['xh-h5', 'mobile'],
-      'web': ['website', 'desktop'],
+      website: ['desktop', 'web'],
+      mobile: ['xh-h5', 'h5'],
+      desktop: ['website', 'web'],
+      h5: ['xh-h5', 'mobile'],
+      web: ['website', 'desktop']
     }
 
     return aliasMap[pageId] || []
@@ -322,13 +346,13 @@ export class FileMatcher {
     config: PostCSSConfig,
     key: string,
     pattern: string | RegExp,
-    type: MatchType,
+    type: MatchType
   ): MatchResult {
     return {
       config,
       key,
       pattern: typeof pattern === 'string' ? pattern : pattern.toString(),
-      type: type as any,
+      type: type as any
     }
   }
 }
@@ -336,14 +360,22 @@ export class FileMatcher {
 /**
  * 创建文件匹配器
  */
-export function createFileMatcher(configs: Record<string, PostCSSConfig>, moduleContext: Map<string, ModuleContext>): FileMatcher {
-  return new FileMatcher(configs, moduleContext)
+export function createFileMatcher(
+  configs: Record<string, PostCSSConfig>,
+  moduleContext: Map<string, ModuleContext>,
+  subProjectRootDirs: string[] = []
+): FileMatcher {
+  return new FileMatcher(configs, moduleContext, subProjectRootDirs)
 }
 
 /**
  * 匹配文件的辅助函数
  */
-export function matchFile(filePath: string, configs: Record<string, PostCSSConfig>, moduleContext: Map<string, ModuleContext>): MatchResult | null {
+export function matchFile(
+  filePath: string,
+  configs: Record<string, PostCSSConfig>,
+  moduleContext: Map<string, ModuleContext>
+): MatchResult | null {
   const matcher = createFileMatcher(configs, moduleContext)
   return matcher.match(filePath)
 }

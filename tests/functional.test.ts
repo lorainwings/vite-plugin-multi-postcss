@@ -44,7 +44,7 @@ describe('functional Utilities', () => {
       const add = (a: number, b: number) => a + b
       const curriedAdd = curry(add)
 
-      const add2 = curriedAdd(2, 0)
+      const add2 = curriedAdd(2)
       expect(add2(3)).toBe(5)
       expect(curriedAdd(2, 3)).toBe(5)
     })
@@ -81,7 +81,7 @@ describe('functional Utilities', () => {
 
       expect(fn).not.toHaveBeenCalled()
 
-      await new Promise(resolve => setTimeout(resolve, 150))
+      await new Promise((resolve) => setTimeout(resolve, 150))
 
       expect(fn).toHaveBeenCalledTimes(1)
     })
@@ -98,7 +98,7 @@ describe('functional Utilities', () => {
 
       expect(fn).toHaveBeenCalledTimes(1)
 
-      await new Promise(resolve => setTimeout(resolve, 150))
+      await new Promise((resolve) => setTimeout(resolve, 150))
 
       throttled()
       expect(fn).toHaveBeenCalledTimes(2)
@@ -163,17 +163,20 @@ describe('functional Utilities', () => {
         { type: 'a', value: 3 }
       ]
 
-      const grouped = array.groupBy(items, item => item.type)
+      const grouped = array.groupBy(items, (item) => item.type)
 
       expect(grouped).toEqual({
-        a: [{ type: 'a', value: 1 }, { type: 'a', value: 3 }],
+        a: [
+          { type: 'a', value: 1 },
+          { type: 'a', value: 3 }
+        ],
         b: [{ type: 'b', value: 2 }]
       })
     })
 
     it('should partition arrays', () => {
       const numbers = [1, 2, 3, 4, 5, 6]
-      const [even, odd] = array.partition(numbers, n => n % 2 === 0)
+      const [even, odd] = array.partition(numbers, (n) => n % 2 === 0)
 
       expect(even).toEqual([2, 4, 6])
       expect(odd).toEqual([1, 3, 5])

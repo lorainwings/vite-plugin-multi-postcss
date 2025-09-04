@@ -1,6 +1,8 @@
 import type { ConfigLoader, ConfigLoadMethod, PostCSSConfig, SubProjectConfig } from '../types'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import process from 'node:process'
+import postcssrc from 'postcss-load-config'
 import { validatePostCSSConfig } from '../utils/validation'
 
 /**
@@ -36,22 +38,33 @@ export class FileConfigLoader implements ConfigLoader {
         return null
       }
 
-      const content = readFileSync(fullPath, 'utf-8')
-      const parsed = this.parseConfig(content, fullPath)
+      // 使用 postcss-load-config 加载配置
+      const result = await postcssrc({}, fullPath)
 
-      if (parsed) {
+      if (result && result.plugins) {
+        // 从文件路径中提取配置名称
+        const configName = this.extractConfigName(fullPath)
+
+        const normalizedConfig: PostCSSConfig = {
+          plugins: result.plugins,
+          name: configName,
+          enabled: true,
+          options: result.options
+        }
+
         console.warn(
           `[multi-postcss] Loaded config from ${fullPath}:`,
-          JSON.stringify(parsed, null, 2)
+          JSON.stringify(normalizedConfig, null, 2)
         )
-        if (validatePostCSSConfig(parsed)) {
-          this.cache.set(configPath, parsed)
-          return parsed
+
+        if (validatePostCSSConfig(normalizedConfig)) {
+          this.cache.set(configPath, normalizedConfig)
+          return normalizedConfig
         } else {
           console.warn(`[multi-postcss] Config validation failed for ${fullPath}`)
         }
       } else {
-        console.warn(`[multi-postcss] Failed to parse config from ${fullPath}`)
+        console.warn(`[multi-postcss] Failed to load config from ${fullPath}`)
       }
 
       return null
@@ -65,115 +78,27 @@ export class FileConfigLoader implements ConfigLoader {
     return validatePostCSSConfig(config)
   }
 
-  private parseConfig(content: string, filePath: string): PostCSSConfig | null {
-    const ext = filePath.split('.').pop()?.toLowerCase()
+  private extractConfigName(configPath: string): string {
+    // 从路径中提取配置名称
+    // 例如：/path/to/src/pages/website/postcss.config.js -> website
+    const pathParts = configPath.split('/')
 
-    try {
-      switch (ext) {
-        case 'js':
-        case 'mjs':
-        case 'cjs':
-          return this.parseJavaScriptConfig(content, filePath)
-        case 'json':
-          return this.parseJsonConfig(content)
-        case 'ts':
-          return this.parseTypeScriptConfig(content, filePath)
-        default:
-          return this.parseJsonConfig(content)
-      }
-    } catch (error) {
-      console.warn(`Failed to parse config from ${filePath}:`, error)
-      return null
-    }
-  }
-
-  private parseJavaScriptConfig(content: string, filePath: string): PostCSSConfig | null {
-    try {
-      // 使用 Function 构造函数替代 eval，更安全
-      const moduleExports = new Function(`
-        const module = { exports: {} };
-        const exports = module.exports;
-        ${content}
-        return module.exports;
-      `)()
-
-      if (moduleExports && typeof moduleExports === 'object') {
-        return this.normalizeConfig(moduleExports)
-      }
-
-      return null
-    } catch (error) {
-      console.warn(`Failed to parse JavaScript config from ${filePath}:`, error)
-      return null
-    }
-  }
-
-  private parseJsonConfig(content: string): PostCSSConfig | null {
-    try {
-      const config = JSON.parse(content)
-      return this.normalizeConfig(config)
-    } catch (error) {
-      console.warn('Failed to parse JSON config:', error)
-      return null
-    }
-  }
-
-  private parseTypeScriptConfig(content: string, filePath: string): PostCSSConfig | null {
-    // 简单的TypeScript配置解析（实际项目中可能需要编译）
-    try {
-      // 移除TypeScript类型注解
-      const jsContent = content
-        .replace(/:[\w[\]<>|&\s]+(?=[=,;])/g, '')
-        .replace(/interface\s+\w+\s*\{[^}]*\}/g, '')
-        .replace(/type\s+\w+\s*=[^;]+;/g, '')
-
-      return this.parseJavaScriptConfig(jsContent, filePath)
-    } catch (error) {
-      console.warn(`Failed to parse TypeScript config from ${filePath}:`, error)
-      return null
-    }
-  }
-
-  private normalizeConfig(config: any): PostCSSConfig | null {
-    if (!config || typeof config !== 'object') {
-      return null
-    }
-
-    // 处理不同的配置格式
-    if (Array.isArray(config)) {
-      // 如果配置是数组，假设是插件数组
-      return {
-        plugins: config,
-        name: 'unnamed'
+    // 查找可能的项目名称（在 postcss.config.js 之前的目录名）
+    for (let i = pathParts.length - 2; i >= 0; i--) {
+      const part = pathParts[i]
+      if (
+        part &&
+        part !== 'src' &&
+        part !== 'pages' &&
+        part !== 'apps' &&
+        part !== 'packages' &&
+        part !== 'projects'
+      ) {
+        return part
       }
     }
 
-    if (config.plugins) {
-      return {
-        plugins: Array.isArray(config.plugins) ? config.plugins : [config.plugins],
-        name: config.name || 'unnamed',
-        pattern: config.pattern,
-        patterns: config.patterns,
-        enabled: config.enabled !== false,
-        options: config.options
-      }
-    }
-
-    // 如果配置对象本身包含插件属性
-    const pluginKeys = Object.keys(config).filter(
-      (key) =>
-        typeof config[key] === 'function' ||
-        (typeof config[key] === 'object' && config[key] !== null)
-    )
-
-    if (pluginKeys.length > 0) {
-      return {
-        plugins: pluginKeys.map((key) => config[key]),
-        name: 'unnamed'
-      }
-    }
-
-    return null
+    return 'unnamed'
   }
 }
 
@@ -284,7 +209,7 @@ export const defaultConfigLoader = new AutoConfigLoader()
 /**
  * 加载配置的辅助函数
  */
-export async function loadConfig(
+export async function loadConfigFile(
   config: any,
   loader: ConfigLoader = defaultConfigLoader
 ): Promise<PostCSSConfig | null> {
@@ -301,7 +226,7 @@ export async function loadConfigs(
   const results: Record<string, PostCSSConfig> = {}
 
   for (const [key, config] of Object.entries(configs)) {
-    const loadedConfig = await loadConfig(config, loader)
+    const loadedConfig = await loadConfigFile(config, loader)
     if (loadedConfig) {
       results[key] = loadedConfig
     }
@@ -315,7 +240,12 @@ export async function loadConfigs(
  */
 export async function detectSubProjectConfigs(
   rootDir: string = process.cwd(),
-  configPatterns: string[] = ['postcss.config.*', 'postcss.config']
+  configPatterns: string[] = [
+    'postcss.config.js',
+    'postcss.config.mjs',
+    'postcss.config.cjs',
+    'postcss.config.ts'
+  ]
 ): Promise<SubProjectConfig[]> {
   const subProjects: SubProjectConfig[] = []
 

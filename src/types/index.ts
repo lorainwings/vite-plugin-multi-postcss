@@ -27,7 +27,7 @@ export interface PostCSSConfig {
  */
 export interface MultiPostCSSOptions {
   /** PostCSS 配置对象 */
-  configs: Record<string, PostCSSConfig>
+  configs?: Record<string, PostCSSConfig>
   /** 包含的文件模式 */
   include?: FilterPattern
   /** 排除的文件模式 */
@@ -42,6 +42,12 @@ export interface MultiPostCSSOptions {
   hmr?: boolean
   /** 自定义配置加载器 */
   configLoader?: ConfigLoader
+  /** 是否自动检测子项目配置 */
+  autoDetectSubProjects?: boolean
+  /** 子项目配置文件名称模式 */
+  subProjectConfigPatterns?: string[]
+  /** 子项目根目录 */
+  subProjectRootDirs?: string[]
 }
 
 /**
@@ -49,7 +55,9 @@ export interface MultiPostCSSOptions {
  */
 export interface ConfigLoader {
   /** 加载配置 */
-  load: (config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)) => Promise<PostCSSConfig | null>
+  load: (
+    config: string | PostCSSConfig | (() => PostCSSConfig | Promise<PostCSSConfig>)
+  ) => Promise<PostCSSConfig | null>
   /** 检查配置是否有效 */
   validate: (config: unknown) => config is PostCSSConfig
 }
@@ -135,15 +143,9 @@ export interface PluginError extends Error {
  */
 export interface MultiPostCSSPlugin extends Plugin {
   /** 插件名称 */
-  name: 'vite-plugin-multi-postcss'
+  name: string
   /** 强制优先级 */
   enforce: 'pre'
-  /** 配置选项 */
-  options: MultiPostCSSOptions
-  /** 模块上下文映射 */
-  moduleContext: Map<string, ModuleContext>
-  /** 缓存映射 */
-  cache: Map<string, CacheItem>
 }
 
 /**
